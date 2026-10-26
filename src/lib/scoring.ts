@@ -34,3 +34,9 @@ export function generateJoinCode(): string {
   for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
   return out;
 }
+
+// Polls have no right answer: everyone who votes gets a flat participation score.
+export const POLL_POINTS = 100;
+
+// Practice mode (no host) uses the same speed-decay scoring.
+export const AVATARS = ["🦊", "🐼", "🐯", "🐸", "🐙", "🦄", "🐵", "🐧", "🦁", "🐨", "🐲", "🦉", "🐝", "🐳", "🤖", "👽"] as const;
