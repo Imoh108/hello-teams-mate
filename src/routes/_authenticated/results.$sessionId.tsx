@@ -2,7 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Home, RotateCcw, Share2, Zap, Target, Flame } from "lucide-react";
+import { Home, RotateCcw, Share2, Zap, Target, Flame, GraduationCap, Download } from "lucide-react";
+import { buildQuestionStats, type QStat } from "@/lib/question-stats";
+import { toCsv, downloadCsv } from "@/lib/csv";
 import { PodiumLeaderboard, type LbRow } from "@/components/quiz/PodiumLeaderboard";
 import { toast } from "sonner";
 import { sfx } from "@/lib/sfx";
@@ -46,15 +48,18 @@ function ResultsScreen() {
   const [joinCode, setJoinCode] = useState<string>("");
   const [me, setMe] = useState<string | null>(null);
   const [hl, setHl] = useState<Highlights>({});
+  const [qStats, setQStats] = useState<QStat[] | null>(null);
+  const [quizId, setQuizId] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
       const { data: u } = await supabase.auth.getUser();
       setMe(u.user?.id ?? null);
-      const { data: s } = await supabase.from("sessions").select("join_code").eq("id", sessionId).single();
+      const { data: s } = await supabase.from("sessions").select("join_code,host_id,quiz_id").eq("id", sessionId).single();
       setJoinCode((s as any)?.join_code ?? "");
+      setQuizId((s as any)?.quiz_id ?? null);
       const { data: players } = await supabase.from("session_players").select("user_id,display_name").eq("session_id", sessionId);
-      const { data: ans } = await supabase.from("answers").select("user_id,points,is_correct,time_taken_ms,answered_at").eq("session_id", sessionId).order("answered_at");
+      const { data: ans } = await supabase.from("answers").select("user_id,question_id,selected_index,points,is_correct,time_taken_ms,answered_at").eq("session_id", sessionId).order("answered_at");
       const names: Record<string, string> = {};
       (players ?? []).forEach((p: any) => { names[p.user_id] = p.display_name; });
       const scores: Record<string, number> = {};
@@ -84,6 +89,10 @@ function ResultsScreen() {
       const st = Object.entries(best).sort((a, b) => b[1] - a[1])[0];
       if (st && st[1] >= 2) h.streak = { name: names[st[0]] ?? "Player", n: st[1] };
       setHl(h);
+      if (s && (s as any).host_id === u.user?.id) {
+        const { data: qs } = await supabase.from("questions").select("id,prompt,options,correct_index,kind,round,position").eq("quiz_id", (s as any).quiz_id).order("round").order("position");
+        setQStats(buildQuestionStats((qs ?? []) as any, (ans ?? []) as any));
+      }
       if (out.length) sfx.fanfare();
     })();
   }, [sessionId]);
@@ -130,6 +139,8 @@ function ResultsScreen() {
           </div>
         )}
 
+        {qStats && qStats.length > 0 && <QuestionBreakdown stats={qStats} />}
+
         <div className="text-center mt-8 flex flex-wrap items-center justify-center gap-3">
           <Button onClick={onShare} className="kahoot-shadow-sm border-4 border-black/10 kahoot-radius font-display font-black">
             <Share2 className="size-4 mr-1" /> Share results
@@ -137,11 +148,64 @@ function ResultsScreen() {
           <Button asChild variant="outline" className="kahoot-shadow-sm border-4 border-black/10 kahoot-radius font-display font-black">
             <Link to="/play" search={{ code: joinCode }}><RotateCcw className="size-4 mr-1" /> Play again</Link>
           </Button>
+          {quizId && (
+            <Button asChild variant="outline" className="kahoot-shadow-sm border-4 border-black/10 kahoot-radius font-display font-black">
+              <Link to="/practice/$quizId" params={{ quizId }}><GraduationCap className="size-4 mr-1" /> Practice solo</Link>
+            </Button>
+          )}
           <Button asChild variant="outline" className="kahoot-shadow-sm border-4 border-black/10 kahoot-radius font-display font-black">
             <Link to="/app"><Home className="size-4 mr-1" /> Dashboard</Link>
           </Button>
         </div>
       </div>
     </div>
+  );
+}
+
+function QuestionBreakdown({ stats }: { stats: QStat[] }) {
+  const graded = stats.filter((q) => q.kind !== "poll" && q.answered > 0);
+  const toughest = [...graded].sort((a, b) => a.accuracy - b.accuracy)[0];
+  const slowest = [...stats].filter((q) => q.answered > 0).sort((a, b) => b.avgMs - a.avgMs)[0];
+  const exportCsv = () => downloadCsv("question-breakdown.csv", toCsv(stats.map((q, i) => ({
+    question: i + 1, prompt: q.prompt, type: q.kind, answered: q.answered,
+    accuracy_pct: q.kind === "poll" ? "" : q.accuracy, avg_seconds: (q.avgMs / 1000).toFixed(1),
+    most_picked_wrong: q.topWrong ?? "",
+  }))));
+  return (
+    <section className="mt-10 kahoot-radius bg-card border-4 border-black/10 kahoot-shadow-sm p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display text-2xl font-black">Question breakdown</h2>
+        <Button size="sm" variant="outline" onClick={exportCsv}><Download className="size-4 mr-1" /> Export CSV</Button>
+      </div>
+      <p className="text-sm text-muted-foreground mt-1">Only you, the host, can see this.</p>
+      <div className="mt-3 grid sm:grid-cols-2 gap-2">
+        {toughest && <p className="rounded-lg border border-border p-3 text-sm"><span className="font-bold">Toughest:</span> “{toughest.prompt}” — {toughest.accuracy}% got it right</p>}
+        {slowest && <p className="rounded-lg border border-border p-3 text-sm"><span className="font-bold">Slowest:</span> “{slowest.prompt}” — {(slowest.avgMs / 1000).toFixed(1)}s on average</p>}
+      </div>
+      <ol className="mt-4 space-y-3">
+        {stats.map((q, i) => (
+          <li key={q.id} className="rounded-lg border border-border p-3">
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-display font-bold">{i + 1}. {q.prompt}{q.kind === "poll" && <span className="text-xs text-muted-foreground"> · Poll</span>}</p>
+              <span className="font-mono-tab text-sm shrink-0">{q.kind === "poll" ? `${q.answered} votes` : `${q.accuracy}% correct`}</span>
+            </div>
+            <div className="mt-2 space-y-1">
+              {q.options.map((o, oi) => {
+                const pct = q.answered ? Math.round((q.counts[oi] / q.answered) * 100) : 0;
+                const right = q.kind !== "poll" && oi === q.correct_index;
+                return (
+                  <div key={oi} className="flex items-center gap-2 text-sm">
+                    <span className={`w-40 truncate ${right ? "font-bold text-kahoot-green" : ""}`}>{right ? "✓ " : ""}{o}</span>
+                    <div className="flex-1 h-2 rounded-full bg-surface overflow-hidden"><div className={`h-full ${right ? "bg-kahoot-green" : "bg-muted-foreground"}`} style={{ width: `${pct}%` }} /></div>
+                    <span className="font-mono-tab text-xs w-16 text-right text-muted-foreground">{q.counts[oi]} ({pct}%)</span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">Avg time {(q.avgMs / 1000).toFixed(1)}s · {q.noAnswer} didn't answer{q.topWrong ? ` · Most common wrong pick: “${q.topWrong}”` : ""}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

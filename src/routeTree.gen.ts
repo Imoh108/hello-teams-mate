@@ -49,6 +49,7 @@ import { Route as AuthenticatedPlatformReportsRouteImport } from './routes/_auth
 import { Route as AuthenticatedPlatformSettingsRouteImport } from './routes/_authenticated/platform.settings'
 import { Route as AuthenticatedPlatformTeamRouteImport } from './routes/_authenticated/platform.team'
 import { Route as AuthenticatedPlaySessionIdRouteImport } from './routes/_authenticated/play.$sessionId'
+import { Route as AuthenticatedPracticeQuizIdRouteImport } from './routes/_authenticated/practice.$quizId'
 import { Route as AuthenticatedQuizzesIdRouteImport } from './routes/_authenticated/quizzes.$id'
 import { Route as AuthenticatedResultsSessionIdRouteImport } from './routes/_authenticated/results.$sessionId'
 import { Route as AuthenticatedAdminBanksBankIdRouteImport } from './routes/_authenticated/admin.banks.$bankId'
@@ -272,6 +273,12 @@ const AuthenticatedPlaySessionIdRoute =
     path: '/play/$sessionId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPracticeQuizIdRoute =
+  AuthenticatedPracticeQuizIdRouteImport.update({
+    id: '/practice/$quizId',
+    path: '/practice/$quizId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedQuizzesIdRoute = AuthenticatedQuizzesIdRouteImport.update({
   id: '/quizzes/$id',
   path: '/quizzes/$id',
@@ -334,6 +341,7 @@ export interface FileRoutesByFullPath {
   '/platform/settings': typeof AuthenticatedPlatformSettingsRoute
   '/platform/team': typeof AuthenticatedPlatformTeamRoute
   '/play/$sessionId': typeof AuthenticatedPlaySessionIdRoute
+  '/practice/$quizId': typeof AuthenticatedPracticeQuizIdRoute
   '/quizzes/$id': typeof AuthenticatedQuizzesIdRoute
   '/results/$sessionId': typeof AuthenticatedResultsSessionIdRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
@@ -377,6 +385,7 @@ export interface FileRoutesByTo {
   '/platform/settings': typeof AuthenticatedPlatformSettingsRoute
   '/platform/team': typeof AuthenticatedPlatformTeamRoute
   '/play/$sessionId': typeof AuthenticatedPlaySessionIdRoute
+  '/practice/$quizId': typeof AuthenticatedPracticeQuizIdRoute
   '/quizzes/$id': typeof AuthenticatedQuizzesIdRoute
   '/results/$sessionId': typeof AuthenticatedResultsSessionIdRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
@@ -424,6 +433,7 @@ export interface FileRoutesById {
   '/_authenticated/platform/settings': typeof AuthenticatedPlatformSettingsRoute
   '/_authenticated/platform/team': typeof AuthenticatedPlatformTeamRoute
   '/_authenticated/play/$sessionId': typeof AuthenticatedPlaySessionIdRoute
+  '/_authenticated/practice/$quizId': typeof AuthenticatedPracticeQuizIdRoute
   '/_authenticated/quizzes/$id': typeof AuthenticatedQuizzesIdRoute
   '/_authenticated/results/$sessionId': typeof AuthenticatedResultsSessionIdRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
@@ -471,6 +481,7 @@ export interface FileRouteTypes {
     | '/platform/settings'
     | '/platform/team'
     | '/play/$sessionId'
+    | '/practice/$quizId'
     | '/quizzes/$id'
     | '/results/$sessionId'
     | '/admin/'
@@ -514,6 +525,7 @@ export interface FileRouteTypes {
     | '/platform/settings'
     | '/platform/team'
     | '/play/$sessionId'
+    | '/practice/$quizId'
     | '/quizzes/$id'
     | '/results/$sessionId'
     | '/admin'
@@ -560,6 +572,7 @@ export interface FileRouteTypes {
     | '/_authenticated/platform/settings'
     | '/_authenticated/platform/team'
     | '/_authenticated/play/$sessionId'
+    | '/_authenticated/practice/$quizId'
     | '/_authenticated/quizzes/$id'
     | '/_authenticated/results/$sessionId'
     | '/_authenticated/admin/'
@@ -858,6 +871,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPlaySessionIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/practice/$quizId': {
+      id: '/_authenticated/practice/$quizId'
+      path: '/practice/$quizId'
+      fullPath: '/practice/$quizId'
+      preLoaderRoute: typeof AuthenticatedPracticeQuizIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/quizzes/$id': {
       id: '/_authenticated/quizzes/$id'
       path: '/quizzes/$id'
@@ -976,6 +996,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedHostSessionIdRoute: typeof AuthenticatedHostSessionIdRoute
   AuthenticatedInviteTokenRoute: typeof AuthenticatedInviteTokenRoute
   AuthenticatedPlaySessionIdRoute: typeof AuthenticatedPlaySessionIdRoute
+  AuthenticatedPracticeQuizIdRoute: typeof AuthenticatedPracticeQuizIdRoute
   AuthenticatedQuizzesIdRoute: typeof AuthenticatedQuizzesIdRoute
   AuthenticatedResultsSessionIdRoute: typeof AuthenticatedResultsSessionIdRoute
   AuthenticatedTeamsChannelConfigRoute: typeof AuthenticatedTeamsChannelConfigRoute
@@ -996,6 +1017,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedHostSessionIdRoute: AuthenticatedHostSessionIdRoute,
   AuthenticatedInviteTokenRoute: AuthenticatedInviteTokenRoute,
   AuthenticatedPlaySessionIdRoute: AuthenticatedPlaySessionIdRoute,
+  AuthenticatedPracticeQuizIdRoute: AuthenticatedPracticeQuizIdRoute,
   AuthenticatedQuizzesIdRoute: AuthenticatedQuizzesIdRoute,
   AuthenticatedResultsSessionIdRoute: AuthenticatedResultsSessionIdRoute,
   AuthenticatedTeamsChannelConfigRoute: AuthenticatedTeamsChannelConfigRoute,
