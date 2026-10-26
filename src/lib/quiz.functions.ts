@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-import { computePoints, generateJoinCode } from "@/lib/scoring";
+import { computePoints, generateJoinCode, POLL_POINTS } from "@/lib/scoring";
 
 // --- Roles ---
 export const becomeManager = createServerFn({ method: "POST" })
@@ -187,15 +187,15 @@ export const saveQuestion = createServerFn({ method: "POST" })
     if (data.id) {
       const { error } = await supabase.from("questions").update({
         prompt: data.prompt, options: data.options, correct_index: data.correct_index,
-        time_limit_s: data.time_limit_s, position: data.position, round: data.round,
-      }).eq("id", data.id);
+        time_limit_s: data.time_limit_s, position: data.position, round: data.round, kind: data.kind,
+      } as any).eq("id", data.id);
       if (error) throw new Error(error.message);
       return { id: data.id };
     }
     const { data: row, error } = await supabase.from("questions").insert({
       quiz_id: data.quiz_id, position: data.position, prompt: data.prompt,
       options: data.options, correct_index: data.correct_index, time_limit_s: data.time_limit_s,
-      round: data.round,
+      round: data.round, kind: data.kind,
     }).select("id").single();
     if (error || !row) throw new Error(error?.message ?? "insert failed");
     return { id: row.id };
@@ -467,8 +467,9 @@ export const usePowerUp = createServerFn({ method: "POST" })
 
     let hide: number[] = [];
     if (data.kind === "fifty_fifty") {
-      const { data: q } = await supabase.from("questions").select("correct_index").eq("id", data.question_id).single();
+      const { data: q } = await supabase.from("questions").select("correct_index,kind").eq("id", data.question_id).single();
       if (!q) throw new Error("Question missing");
+      if (((q as any).kind ?? "mc") !== "mc") throw new Error("50/50 only works on 4-answer questions");
       const wrong = [0, 1, 2, 3].filter((i) => i !== q.correct_index).sort(() => Math.random() - 0.5);
       hide = wrong.slice(0, 2).sort();
     }
