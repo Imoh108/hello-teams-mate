@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { submitAnswer, usePowerUp, FREEZE_BONUS_S } from "@/lib/quiz.functions";
-import { permutationFor } from "@/lib/scoring";
+import { permutationFor, AVATARS } from "@/lib/scoring";
 import { track } from "@/lib/track";
 import { toast } from "sonner";
 import { AnswerBlock } from "@/components/quiz/AnswerBlock";
@@ -22,8 +22,8 @@ export const Route = createFileRoute("/_authenticated/play/$sessionId")({
   component: PlayScreen,
 });
 
-type Session = { id: string; status: string; current_question_id: string | null; question_started_at: string | null; time_limit_override_s: number | null; join_code: string; team_count?: number };
-type Question = { id: string; prompt: string; options: string[]; correct_index: number; time_limit_s: number };
+type Session = { id: string; paused_at?: string | null; status: string; current_question_id: string | null; question_started_at: string | null; time_limit_override_s: number | null; join_code: string; team_count?: number };
+type Question = { id: string; prompt: string; options: string[]; correct_index: number; time_limit_s: number; kind?: string };
 
 function PlayScreen() {
   const { sessionId } = Route.useParams();
@@ -32,6 +32,7 @@ function PlayScreen() {
 
   const [userId, setUserId] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string>("");
+  const [avatar, setAvatar] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -56,9 +57,10 @@ function PlayScreen() {
       setUserId(data.user?.id ?? null);
       if (data.user?.id) {
         const { data: p } = await supabase.from("session_players")
-          .select("display_name,team_index,powerups").eq("session_id", sessionId).eq("user_id", data.user.id).maybeSingle();
+          .select("display_name,team_index,powerups,avatar").eq("session_id", sessionId).eq("user_id", data.user.id).maybeSingle();
         if (p) {
           setDisplayName((p as any).display_name ?? "");
+          setAvatar((p as any).avatar ?? null);
           setMyTeam((p as any).team_index ?? null);
           setWallet((p as any).powerups ?? {});
         }
@@ -126,15 +128,19 @@ function PlayScreen() {
 
   // Per-player shuffle
   const permutation = useMemo(() => {
-    if (!question || !userId) return [0, 1, 2, 3];
-    return permutationFor(`${userId}:${question.id}`, 4);
+    if (!question) return [0, 1, 2, 3];
+    const n = question.options.length;
+    if (!userId || question.kind === "tf") return Array.from({ length: n }, (_, i) => i);
+    return permutationFor(`${userId}:${question.id}`, n);
   }, [question, userId]);
 
   const limit = session?.time_limit_override_s ?? question?.time_limit_s ?? 20;
   const frozen = usedThisQ.includes("freeze");
   const doubled = usedThisQ.includes("double");
   const effectiveLimit = limit + (frozen ? FREEZE_BONUS_S : 0);
-  const elapsed = session?.question_started_at ? Math.max(0, (now - new Date(session.question_started_at).getTime()) / 1000) : 0;
+  const paused = !!session?.paused_at;
+  const clock = session?.paused_at ? new Date(session.paused_at).getTime() : now;
+  const elapsed = session?.question_started_at ? Math.max(0, (clock - new Date(session.question_started_at).getTime()) / 1000) : 0;
   const remaining = Math.max(0, effectiveLimit - elapsed);
   const remSec = Math.ceil(remaining);
   useEffect(() => {
@@ -146,7 +152,7 @@ function PlayScreen() {
   useEffect(() => {
     if (!question || !session || session.status !== "active") return;
     if (submittedFor === question.id) return;
-    if (remaining <= 0) {
+    if (remaining <= 0 && !paused) {
       (async () => {
         try {
           const r: any = await submitFn({ data: { session_id: sessionId, question_id: question.id, selected_index: selected } });
@@ -156,7 +162,7 @@ function PlayScreen() {
         } catch {}
       })();
     }
-  }, [remaining, question, session, submittedFor, selected, sessionId, submitFn]);
+  }, [remaining, paused, question, session, submittedFor, selected, sessionId, submitFn]);
 
   // Load leaderboard during reveal
   useEffect(() => {
@@ -164,7 +170,7 @@ function PlayScreen() {
     let cancelled = false;
     const load = async () => {
       const [{ data: players }, { data: ans }] = await Promise.all([
-        supabase.from("session_players").select("user_id,display_name,team_index").eq("session_id", sessionId),
+        supabase.from("session_players").select("user_id,display_name,team_index,avatar").eq("session_id", sessionId),
         supabase.from("answers").select("user_id,points,is_correct,created_at").eq("session_id", sessionId).order("created_at"),
       ]);
       const scores: Record<string, number> = {};
@@ -176,7 +182,7 @@ function PlayScreen() {
         else { cur[a.user_id] = 0; }
       });
       const rows: LbRow[] = (players ?? []).map((p: any) => ({
-        user_id: p.user_id, display_name: p.display_name, score: scores[p.user_id] ?? 0, streak: cur[p.user_id] ?? 0,
+        user_id: p.user_id, display_name: `${p.avatar ? p.avatar + " " : ""}${p.display_name}`, score: scores[p.user_id] ?? 0, streak: cur[p.user_id] ?? 0,
       }));
       if (!cancelled) { setLbRows(rows); setMembers((players ?? []).map((p: any) => ({ user_id: p.user_id, team_index: p.team_index, score: scores[p.user_id] ?? 0 }))); }
     };
@@ -188,7 +194,7 @@ function PlayScreen() {
   }, [session?.status, sessionId]);
 
   const onPick = async (originalIdx: number) => {
-    if (!question || submittedFor === question.id || !session || session.status !== "active") return;
+    if (!question || submittedFor === question.id || !session || session.status !== "active" || paused) return;
     setSelected(originalIdx);
     sfx.tap();
     try {
@@ -214,6 +220,12 @@ function PlayScreen() {
     } catch (e: any) { toast.error(e.message); }
   };
 
+  const pickAvatar = async (a: string) => {
+    setAvatar(a);
+    localStorage.setItem("qp.avatar", a);
+    if (userId) await supabase.from("session_players").update({ avatar: a } as any).eq("session_id", sessionId).eq("user_id", userId);
+  };
+
   if (!session) return <div className="min-h-screen grid place-items-center text-muted-foreground">Loading…</div>;
 
   // Lobby
@@ -223,8 +235,15 @@ function PlayScreen() {
         <div className="kahoot-radius kahoot-shadow bg-gradient-to-br from-kahoot-purple to-kahoot-blue text-kahoot-purple-foreground p-10 text-center max-w-sm border-4 border-kahoot-purple-foreground/20">
           <div className="text-xs font-display font-black tracking-widest opacity-80">JOINED · {session.join_code}</div>
           <h1 className="font-display text-4xl font-black mt-3">You're in!</h1>
+          <div className="mt-3 text-6xl" aria-hidden>{avatar ?? "🙂"}</div>
           {displayName && <div className="mt-2 inline-block px-4 py-1 rounded-full bg-white/20 font-display font-bold">{displayName}</div>}
           {(session.team_count ?? 0) > 0 && myTeam != null && <div className="mt-3"><TeamBadge index={myTeam} className="text-base" /></div>}
+          <div className="mt-4 grid grid-cols-8 gap-1 rounded-xl bg-black/20 p-2" role="radiogroup" aria-label="Change avatar">
+            {AVATARS.map((a) => (
+              <button key={a} type="button" role="radio" aria-checked={avatar === a} aria-label={`Avatar ${a}`} onClick={() => pickAvatar(a)}
+                className={cn("text-xl rounded-md p-0.5", avatar === a ? "bg-white/30 ring-2 ring-kahoot-purple-foreground" : "hover:bg-white/15")}>{a}</button>
+            ))}
+          </div>
           <p className="mt-4 text-kahoot-purple-foreground">Waiting for the host to start. Stay on this tab — leaving flags your answer.</p>
           <div className="live-dot mx-auto mt-6" />
         </div>
@@ -285,15 +304,16 @@ function PlayScreen() {
 
       <div className="grid grid-cols-3 gap-2 mt-3 shrink-0">
         {([["fifty_fifty", Scissors, "50/50"], ["double", Zap, "2× points"], ["freeze", Snowflake, `+${FREEZE_BONUS_S}s`]] as const).map(([kind, Icon, label]) => {
+          const notForThis = kind === "fifty_fifty" && (question.kind ?? "mc") !== "mc";
           const left = (wallet[kind] ?? 1) - (usedThisQ.includes(kind) ? 1 : 0);
           const active = usedThisQ.includes(kind);
           return (
             <button key={kind} type="button" onClick={() => onPowerUp(kind)}
-              disabled={locked || active || left <= 0 || session.status !== "active"}
+              disabled={locked || active || left <= 0 || session.status !== "active" || paused || notForThis}
               aria-label={`Power-up ${label}`}
               className={cn(
                 "flex items-center justify-center gap-2 kahoot-radius border-2 border-black/10 px-2 py-2 font-display font-bold text-xs sm:text-sm kahoot-shadow-sm transition-transform",
-                active || left <= 0 ? "opacity-40 cursor-not-allowed" : "bg-card hover:-translate-y-0.5 hover:scale-[1.02] cursor-pointer",
+                active || left <= 0 || notForThis ? "opacity-40 cursor-not-allowed" : "bg-card hover:-translate-y-0.5 hover:scale-[1.02] cursor-pointer",
                 kind === "freeze" && frozen && "ring-2 ring-kahoot-blue text-kahoot-blue",
                 kind === "double" && doubled && "ring-2 ring-kahoot-yellow text-kahoot-yellow",
               )}
@@ -306,7 +326,7 @@ function PlayScreen() {
         })}
       </div>
 
-      <div className="grid grid-cols-2 grid-rows-2 gap-2 sm:gap-3 mt-4 sm:mt-6 flex-1 min-h-0">
+      <div className={cn("grid grid-cols-2 gap-2", question.options.length > 2 ? "grid-rows-2" : "grid-rows-1", "sm:gap-3 mt-4 sm:mt-6 flex-1 min-h-0")}>
         {permutation.map((origIdx, displayIdx) => {
           const isPicked = selected === origIdx;
           const hidden = fiftyHidden.includes(origIdx);
@@ -328,6 +348,8 @@ function PlayScreen() {
         })}
       </div>
 
+      {paused && <p className="text-center font-display font-black text-lg mt-4 text-kahoot-yellow">Paused by the host — hang tight</p>}
+      {question.kind === "poll" && <p className="text-center text-sm text-muted-foreground mt-2">Poll — no wrong answers, every vote earns points</p>}
       {locked && !result && <p className="text-center text-sm text-muted-foreground mt-6 animate-pulse">Locked in. Waiting for others…</p>}
       <div className="mt-4"><ReactionBar sessionId={sessionId} /></div>
       <ReactionLayer sessionId={sessionId} />

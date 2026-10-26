@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-import { computePoints, generateJoinCode } from "@/lib/scoring";
+import { computePoints, generateJoinCode, POLL_POINTS } from "@/lib/scoring";
 
 // --- Roles ---
 export const becomeManager = createServerFn({ method: "POST" })
@@ -173,10 +173,11 @@ const SaveQuestionSchema = z.object({
   quiz_id: z.string().uuid(),
   position: z.number().int().min(1),
   prompt: z.string().min(1).max(500),
-  options: z.array(z.string().min(1).max(200)).length(4),
+  options: z.array(z.string().min(1).max(200)).min(2).max(4),
   correct_index: z.number().int().min(0).max(3),
   time_limit_s: z.number().int().min(5).max(120),
   round: z.number().int().min(1).max(10).default(1),
+  kind: z.enum(["mc", "tf", "poll"]).default("mc"),
 });
 export const saveQuestion = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -186,15 +187,15 @@ export const saveQuestion = createServerFn({ method: "POST" })
     if (data.id) {
       const { error } = await supabase.from("questions").update({
         prompt: data.prompt, options: data.options, correct_index: data.correct_index,
-        time_limit_s: data.time_limit_s, position: data.position, round: data.round,
-      }).eq("id", data.id);
+        time_limit_s: data.time_limit_s, position: data.position, round: data.round, kind: data.kind,
+      } as any).eq("id", data.id);
       if (error) throw new Error(error.message);
       return { id: data.id };
     }
     const { data: row, error } = await supabase.from("questions").insert({
       quiz_id: data.quiz_id, position: data.position, prompt: data.prompt,
       options: data.options, correct_index: data.correct_index, time_limit_s: data.time_limit_s,
-      round: data.round,
+      round: data.round, kind: data.kind,
     }).select("id").single();
     if (error || !row) throw new Error(error?.message ?? "insert failed");
     return { id: row.id };
@@ -235,7 +236,7 @@ export const createSession = createServerFn({ method: "POST" })
 
 export const joinSessionByCode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ code: z.string().min(4).max(10) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ code: z.string().min(4).max(10), avatar: z.string().max(16).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const code = data.code.trim().toUpperCase();
@@ -249,6 +250,7 @@ export const joinSessionByCode = createServerFn({ method: "POST" })
     if (session.status === "ended") throw new Error("This session has ended.");
     const { data: profile } = await supabase.from("profiles").select("display_name").eq("id", userId).single();
     const row: any = { session_id: session.id, user_id: userId, display_name: profile?.display_name ?? "Player" };
+    if (data.avatar) row.avatar = data.avatar;
     const teamCount = (session as any).team_count ?? 0;
     if (teamCount > 0) {
       const { data: existing } = await supabaseAdmin.from("session_players")
@@ -302,8 +304,33 @@ export const startQuestion = createServerFn({ method: "POST" })
       current_question_id: data.question_id,
       question_started_at: new Date().toISOString(),
       time_limit_override_s: data.time_limit_override_s ?? null,
+      paused_at: null,
     }).eq("id", data.session_id);
     if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Pause freezes the clock; resume shifts question_started_at forward by the paused time.
+export const setQuestionPaused = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ session_id: z.string().uuid(), paused: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const { data: s } = await supabase.from("sessions").select("host_id,status,paused_at,question_started_at").eq("id", data.session_id).single();
+    if (!s || s.host_id !== userId) throw new Error("Not host");
+    if (s.status !== "active") throw new Error("No question is running");
+    const pausedAt = (s as any).paused_at as string | null;
+    if (data.paused) {
+      if (pausedAt) return { ok: true };
+      const { error } = await supabase.from("sessions").update({ paused_at: new Date().toISOString() } as any).eq("id", data.session_id);
+      if (error) throw new Error(error.message);
+    } else {
+      if (!pausedAt) return { ok: true };
+      const shift = Date.now() - new Date(pausedAt).getTime();
+      const started = new Date(s.question_started_at!).getTime() + shift;
+      const { error } = await supabase.from("sessions").update({ paused_at: null, question_started_at: new Date(started).toISOString() } as any).eq("id", data.session_id);
+      if (error) throw new Error(error.message);
+    }
     return { ok: true };
   });
 
@@ -352,22 +379,25 @@ export const submitAnswer = createServerFn({ method: "POST" })
     const usedForQ: string[] = pw.used?.[data.question_id] ?? [];
     // Server-anchored timing
     const { data: session } = await supabase.from("sessions")
-      .select("current_question_id,question_started_at,status,time_limit_override_s").eq("id", data.session_id).single();
+      .select("current_question_id,question_started_at,status,time_limit_override_s,paused_at").eq("id", data.session_id).single();
     if (!session || session.current_question_id !== data.question_id || session.status !== "active") {
       throw new Error("Question not active");
     }
+    if ((session as any).paused_at && data.selected_index !== null) throw new Error("The host has paused this question");
     const { data: q } = await supabase.from("questions")
-      .select("correct_index,time_limit_s").eq("id", data.question_id).single();
+      .select("correct_index,time_limit_s,kind,options").eq("id", data.question_id).single();
     if (!q) throw new Error("Question missing");
+    const kind = (q as any).kind ?? "mc";
+    const optCount = Array.isArray(q.options) ? (q.options as any[]).length : 4;
+    if (data.selected_index !== null && data.selected_index >= optCount) throw new Error("Invalid answer");
     const startedAt = new Date(session.question_started_at!).getTime();
     const elapsedMs = Date.now() - startedAt;
     let limitS = session.time_limit_override_s ?? q.time_limit_s;
     if (usedForQ.includes("freeze")) limitS += FREEZE_BONUS_S;
-    if (elapsedMs > limitS * 1000 + 500) {
-      // time up — record null answer
-    }
-    const isCorrect = data.selected_index !== null && data.selected_index === q.correct_index;
-    let points = computePoints(isCorrect, elapsedMs, limitS);
+    const isCorrect = kind === "poll"
+      ? data.selected_index !== null
+      : data.selected_index !== null && data.selected_index === q.correct_index;
+    let points = kind === "poll" ? (isCorrect ? POLL_POINTS : 0) : computePoints(isCorrect, elapsedMs, limitS);
     if (usedForQ.includes("double")) points *= 2;
     const { error } = await supabase.from("answers").upsert({
       session_id: data.session_id,
@@ -437,8 +467,9 @@ export const usePowerUp = createServerFn({ method: "POST" })
 
     let hide: number[] = [];
     if (data.kind === "fifty_fifty") {
-      const { data: q } = await supabase.from("questions").select("correct_index").eq("id", data.question_id).single();
+      const { data: q } = await supabase.from("questions").select("correct_index,kind").eq("id", data.question_id).single();
       if (!q) throw new Error("Question missing");
+      if (((q as any).kind ?? "mc") !== "mc") throw new Error("50/50 only works on 4-answer questions");
       const wrong = [0, 1, 2, 3].filter((i) => i !== q.correct_index).sort(() => Math.random() - 0.5);
       hide = wrong.slice(0, 2).sort();
     }

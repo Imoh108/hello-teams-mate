@@ -12,3 +12,8 @@
 - [x] Full app user test
 - [x] 1v1 async challenges
 - [x] Simple how-to guide for the app and every game mode
+- [x] True/False and Poll question types
+- [x] Host pause / resume / skip during a round
+- [x] Self-paced solo practice mode
+- [x] Post-game per-question breakdown for hosts
+- [x] Lobby avatar picker

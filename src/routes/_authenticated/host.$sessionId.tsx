@@ -2,12 +2,12 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
-import { startQuestion, revealAnswers, endSession, setTeamMode } from "@/lib/quiz.functions";
+import { startQuestion, revealAnswers, endSession, setTeamMode, setQuestionPaused } from "@/lib/quiz.functions";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { ArrowRight, Eye, Square, Copy, Link2, Share2, Maximize2 } from "lucide-react";
+import { ArrowRight, Eye, Square, Copy, Link2, Share2, Maximize2, Pause, Play, SkipForward } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { AnswerBlock, KAHOOT_COLORS } from "@/components/quiz/AnswerBlock";
 import { CircularTimer } from "@/components/quiz/CircularTimer";
@@ -21,9 +21,9 @@ export const Route = createFileRoute("/_authenticated/host/$sessionId")({
   component: HostScreen,
 });
 
-type Session = { id: string; quiz_id: string; join_code: string; status: string; current_question_id: string | null; question_started_at: string | null; time_limit_override_s: number | null; team_count?: number };
-type Question = { id: string; position: number; prompt: string; options: string[]; correct_index: number; time_limit_s: number };
-type Player = { user_id: string; display_name: string; flagged_count: number; team_index: number | null };
+type Session = { id: string; quiz_id: string; join_code: string; status: string; current_question_id: string | null; question_started_at: string | null; time_limit_override_s: number | null; team_count?: number; paused_at?: string | null };
+type Question = { id: string; position: number; prompt: string; options: string[]; correct_index: number; time_limit_s: number; kind?: string };
+type Player = { user_id: string; display_name: string; flagged_count: number; team_index: number | null; avatar?: string | null };
 
 function HostScreen() {
   const { sessionId } = Route.useParams();
@@ -32,6 +32,7 @@ function HostScreen() {
   const revealFn = useServerFn(revealAnswers);
   const endFn = useServerFn(endSession);
   const teamFn = useServerFn(setTeamMode);
+  const pauseFn = useServerFn(setQuestionPaused);
 
   const [session, setSession] = useState<Session | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -63,7 +64,7 @@ function HostScreen() {
         const { data: qs } = await supabase.from("questions").select("*").eq("quiz_id", (s as any).quiz_id).order("position");
         setQuestions(((qs ?? []) as any).map((q: any) => ({ ...q, options: q.options as string[] })));
       }
-      const { data: ps } = await supabase.from("session_players").select("user_id,display_name,flagged_count,team_index").eq("session_id", sessionId);
+      const { data: ps } = await supabase.from("session_players").select("user_id,display_name,flagged_count,team_index,avatar").eq("session_id", sessionId);
       setPlayers((ps ?? []) as any);
     })();
 
@@ -72,7 +73,7 @@ function HostScreen() {
         (p) => setSession(p.new as any))
       .on("postgres_changes", { event: "*", schema: "public", table: "session_players", filter: `session_id=eq.${sessionId}` },
         async () => {
-          const { data } = await supabase.from("session_players").select("user_id,display_name,flagged_count,team_index").eq("session_id", sessionId);
+          const { data } = await supabase.from("session_players").select("user_id,display_name,flagged_count,team_index,avatar").eq("session_id", sessionId);
           setPlayers((data ?? []) as any);
         })
       .subscribe();
@@ -106,7 +107,8 @@ function HostScreen() {
 
   const current = currentIdx >= 0 ? questions[currentIdx] : null;
   const limit = (session?.time_limit_override_s ?? current?.time_limit_s ?? 20);
-  const elapsed = session?.question_started_at ? Math.max(0, (now - new Date(session.question_started_at).getTime()) / 1000) : 0;
+  const clock = session?.paused_at ? new Date(session.paused_at).getTime() : now;
+  const elapsed = session?.question_started_at ? Math.max(0, (clock - new Date(session.question_started_at).getTime()) / 1000) : 0;
   const remaining = Math.max(0, limit - elapsed);
   const remSec = Math.ceil(remaining);
   useEffect(() => {
@@ -127,6 +129,7 @@ function HostScreen() {
     try { await startFn({ data: { session_id: sessionId, question_id: q.id } }); sfx.start(); } catch (e: any) { toast.error(e.message); }
   };
 
+  const onPause = async (paused: boolean) => { try { await pauseFn({ data: { session_id: sessionId, paused } }); } catch (e: any) { toast.error(e.message); } };
   const onReveal = async () => { try { await revealFn({ data: { session_id: sessionId } }); } catch (e: any) { toast.error(e.message); } };
   const onEnd = async () => {
     if (!confirm("End the session?")) return;
@@ -162,7 +165,7 @@ function HostScreen() {
   };
 
   const onTeams = async (n: number) => {
-    try { await teamFn({ data: { session_id: sessionId, team_count: n } }); const { data } = await supabase.from("session_players").select("user_id,display_name,flagged_count,team_index").eq("session_id", sessionId); setPlayers((data ?? []) as any); }
+    try { await teamFn({ data: { session_id: sessionId, team_count: n } }); const { data } = await supabase.from("session_players").select("user_id,display_name,flagged_count,team_index,avatar").eq("session_id", sessionId); setPlayers((data ?? []) as any); }
     catch (e: any) { toast.error(e.message); }
   };
   const teamCount = session?.team_count ?? 0;
@@ -242,27 +245,37 @@ function HostScreen() {
                     {Array.from({ length: teamCount }, (_, i) => (
                       <div key={i} className="rounded-xl border-2 border-border p-3">
                         <TeamBadge index={i} />
-                        <p className="mt-2 text-sm">{players.filter((p) => p.team_index === i).map((p) => p.display_name).join(", ") || "No players yet"}</p>
+                        <p className="mt-2 text-sm">{players.filter((p) => p.team_index === i).map((p) => `${p.avatar ?? ""} ${p.display_name}`.trim()).join(", ") || "No players yet"}</p>
                       </div>
                     ))}
                   </div>
                 )}
                 {teamCount > 0 && <p className="mt-2 text-xs text-muted-foreground">Players are shared out evenly. Click the same option again to reshuffle.</p>}
               </div>
+              {players.length > 0 && (
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {players.map((p) => (
+                    <span key={p.user_id} className="inline-flex items-center gap-1 rounded-full bg-surface border border-border px-3 py-1 font-display font-bold text-sm">
+                      <span aria-hidden>{p.avatar ?? "🙂"}</span> {p.display_name}
+                    </span>
+                  ))}
+                </div>
+              )}
               <p className="text-sm text-muted-foreground mt-1">{players.length} player{players.length === 1 ? "" : "s"} joined</p>
               <Button onClick={onNext} size="lg" className="mt-6"><ArrowRight className="size-4 mr-1" /> Start first question</Button>
             </div>
           ) : (
             <div className="kahoot-radius bg-card border-4 border-black/10 kahoot-shadow-sm p-6 sm:p-8">
               <div className="flex items-center justify-between">
-                <span className="font-display font-black text-sm text-muted-foreground">Q{currentIdx + 1} / {questions.length}</span>
+                <span className="font-display font-black text-sm text-muted-foreground">Q{currentIdx + 1} / {questions.length}{current.kind === "tf" ? " · True or false" : current.kind === "poll" ? " · Poll" : ""}{session.paused_at ? " · PAUSED" : ""}</span>
                 <CircularTimer remaining={remaining} limit={limit} size={80} />
               </div>
               <h2 className="font-display text-2xl sm:text-4xl font-black mt-4 leading-tight">{current.prompt}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
                 {current.options.map((o, i) => {
                   const isReveal = session.status === "reveal";
-                  const isCorrect = isReveal && i === current.correct_index;
+                  const isPoll = current.kind === "poll";
+                  const isCorrect = isReveal && !isPoll && i === current.correct_index;
                   const total = Math.max(1, distribution.reduce((a, b) => a + b, 0));
                   const pct = Math.round((distribution[i] / total) * 100);
                   return (
@@ -271,7 +284,7 @@ function HostScreen() {
                         displayIndex={i as 0 | 1 | 2 | 3}
                         label={o}
                         disabled={!isReveal}
-                        state={isReveal ? (isCorrect ? "correct" : "wrong") : "idle"}
+                        state={isReveal && !isPoll ? (isCorrect ? "correct" : "wrong") : "idle"}
                       />
                       <div className="px-1 flex items-center gap-2">
                         <div className="flex-1 h-2 rounded-full bg-surface overflow-hidden">
@@ -286,7 +299,11 @@ function HostScreen() {
               <div className="flex items-center justify-between mt-6">
                 <div className="text-sm text-muted-foreground font-display font-bold">{answeredCount} / {players.length} answered</div>
                 <div className="flex gap-2">
-                  {session.status === "active" && <Button onClick={onReveal} variant="outline"><Eye className="size-4 mr-1" /> Reveal</Button>}
+                  {session.status === "active" && (session.paused_at
+                    ? <Button onClick={() => onPause(false)} variant="outline"><Play className="size-4 mr-1" /> Resume</Button>
+                    : <Button onClick={() => onPause(true)} variant="outline"><Pause className="size-4 mr-1" /> Pause</Button>)}
+                  {session.status === "active" && <Button onClick={onReveal} variant="outline"><Eye className="size-4 mr-1" /> {current.kind === "poll" ? "Show results" : "Reveal"}</Button>}
+                  {session.status === "active" && currentIdx + 1 < questions.length && <Button onClick={onNext} variant="ghost" title="Skip to the next question without revealing"><SkipForward className="size-4 mr-1" /> Skip</Button>}
                   {currentIdx + 1 < questions.length ? (
                     <Button onClick={onNext}><ArrowRight className="size-4 mr-1" /> Next question</Button>
                   ) : (
@@ -331,7 +348,7 @@ function Leaderboard({ sessionId, players, teamCount }: { sessionId: string; pla
 
   if (players.length === 0) return <p className="text-sm text-muted-foreground">Waiting for players…</p>;
   const rows: LbRow[] = players.map((p) => ({
-    user_id: p.user_id, display_name: p.display_name, score: scores[p.user_id] ?? 0, streak: streaks[p.user_id] ?? 0,
+    user_id: p.user_id, display_name: `${p.avatar ? p.avatar + " " : ""}${p.display_name}`, score: scores[p.user_id] ?? 0, streak: streaks[p.user_id] ?? 0,
   }));
   if (teamCount > 0) return (
     <div className="space-y-4">
