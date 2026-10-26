@@ -915,6 +915,7 @@ export type Database = {
           correct_index: number
           created_at: string
           id: string
+          kind: string
           options: Json
           position: number
           prompt: string
@@ -926,6 +927,7 @@ export type Database = {
           correct_index: number
           created_at?: string
           id?: string
+          kind?: string
           options: Json
           position: number
           prompt: string
@@ -937,6 +939,7 @@ export type Database = {
           correct_index?: number
           created_at?: string
           id?: string
+          kind?: string
           options?: Json
           position?: number
           prompt?: string
@@ -1123,6 +1126,7 @@ export type Database = {
       }
       session_players: {
         Row: {
+          avatar: string | null
           display_name: string
           flagged_count: number
           id: string
@@ -1133,6 +1137,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          avatar?: string | null
           display_name: string
           flagged_count?: number
           id?: string
@@ -1143,6 +1148,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          avatar?: string | null
           display_name?: string
           flagged_count?: number
           id?: string
@@ -1172,6 +1178,7 @@ export type Database = {
           id: string
           join_code: string
           org_id: string | null
+          paused_at: string | null
           question_started_at: string | null
           quiz_id: string
           status: Database["public"]["Enums"]["session_status"]
@@ -1187,6 +1194,7 @@ export type Database = {
           id?: string
           join_code: string
           org_id?: string | null
+          paused_at?: string | null
           question_started_at?: string | null
           quiz_id: string
           status?: Database["public"]["Enums"]["session_status"]
@@ -1202,6 +1210,7 @@ export type Database = {
           id?: string
           join_code?: string
           org_id?: string | null
+          paused_at?: string | null
           question_started_at?: string | null
           quiz_id?: string
           status?: Database["public"]["Enums"]["session_status"]
