@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { joinSessionByCode } from "@/lib/quiz.functions";
+import { AVATARS } from "@/lib/scoring";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,8 @@ function JoinPage() {
     prefilledName ?? (preview ? "Host preview" : "")
   );
   const [loading, setLoading] = useState(false);
+  const [avatar, setAvatar] = useState<string>(AVATARS[0]);
+  useEffect(() => { const a = localStorage.getItem("qp.avatar"); if (a) setAvatar(a); else setAvatar(AVATARS[Math.floor(Math.random() * AVATARS.length)]); }, []);
   const [authedUserId, setAuthedUserId] = useState<string | null>(null);
   const [checkedAuth, setCheckedAuth] = useState(false);
   const autoTriedRef = useRef(false);
@@ -81,7 +84,7 @@ function JoinPage() {
             .eq("id", u.user.id);
         }
       }
-      const res = (await joinFn({ data: { code: trimmedCode } })) as { session_id: string };
+      const res = (await joinFn({ data: { code: trimmedCode, avatar: localStorage.getItem("qp.avatar") ?? avatar } })) as { session_id: string };
       navigate({ to: "/play/$sessionId", params: { sessionId: res.session_id } });
     } catch (err: any) {
       toast.error(err.message ?? "Could not join");
@@ -135,6 +138,16 @@ function JoinPage() {
                 maxLength={40}
                 className="mt-1"
               />
+            </div>
+            <div>
+              <Label>Pick your avatar</Label>
+              <div className="mt-2 grid grid-cols-8 gap-1" role="radiogroup" aria-label="Avatar">
+                {AVATARS.map((a) => (
+                  <button key={a} type="button" role="radio" aria-checked={avatar === a} aria-label={`Avatar ${a}`}
+                    onClick={() => { setAvatar(a); localStorage.setItem("qp.avatar", a); }}
+                    className={`text-2xl rounded-lg p-1 border-2 ${avatar === a ? "border-primary bg-primary/15" : "border-transparent hover:border-border"}`}>{a}</button>
+                ))}
+              </div>
             </div>
             <div>
               <Label htmlFor="code">Join code</Label>

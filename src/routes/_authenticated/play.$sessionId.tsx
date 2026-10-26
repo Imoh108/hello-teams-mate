@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { submitAnswer, usePowerUp, FREEZE_BONUS_S } from "@/lib/quiz.functions";
-import { permutationFor } from "@/lib/scoring";
+import { permutationFor, AVATARS } from "@/lib/scoring";
 import { track } from "@/lib/track";
 import { toast } from "sonner";
 import { AnswerBlock } from "@/components/quiz/AnswerBlock";
@@ -220,6 +220,12 @@ function PlayScreen() {
     } catch (e: any) { toast.error(e.message); }
   };
 
+  const pickAvatar = async (a: string) => {
+    setAvatar(a);
+    localStorage.setItem("qp.avatar", a);
+    if (userId) await supabase.from("session_players").update({ avatar: a } as any).eq("session_id", sessionId).eq("user_id", userId);
+  };
+
   if (!session) return <div className="min-h-screen grid place-items-center text-muted-foreground">Loading…</div>;
 
   // Lobby
@@ -229,9 +235,15 @@ function PlayScreen() {
         <div className="kahoot-radius kahoot-shadow bg-gradient-to-br from-kahoot-purple to-kahoot-blue text-kahoot-purple-foreground p-10 text-center max-w-sm border-4 border-kahoot-purple-foreground/20">
           <div className="text-xs font-display font-black tracking-widest opacity-80">JOINED · {session.join_code}</div>
           <h1 className="font-display text-4xl font-black mt-3">You're in!</h1>
-          {avatar && <div className="mt-3 text-6xl" aria-hidden>{avatar}</div>}
+          <div className="mt-3 text-6xl" aria-hidden>{avatar ?? "🙂"}</div>
           {displayName && <div className="mt-2 inline-block px-4 py-1 rounded-full bg-white/20 font-display font-bold">{displayName}</div>}
           {(session.team_count ?? 0) > 0 && myTeam != null && <div className="mt-3"><TeamBadge index={myTeam} className="text-base" /></div>}
+          <div className="mt-4 grid grid-cols-8 gap-1 rounded-xl bg-black/20 p-2" role="radiogroup" aria-label="Change avatar">
+            {AVATARS.map((a) => (
+              <button key={a} type="button" role="radio" aria-checked={avatar === a} aria-label={`Avatar ${a}`} onClick={() => pickAvatar(a)}
+                className={cn("text-xl rounded-md p-0.5", avatar === a ? "bg-white/30 ring-2 ring-kahoot-purple-foreground" : "hover:bg-white/15")}>{a}</button>
+            ))}
+          </div>
           <p className="mt-4 text-kahoot-purple-foreground">Waiting for the host to start. Stay on this tab — leaving flags your answer.</p>
           <div className="live-dot mx-auto mt-6" />
         </div>
