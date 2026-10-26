@@ -170,7 +170,7 @@ function PlayScreen() {
     let cancelled = false;
     const load = async () => {
       const [{ data: players }, { data: ans }] = await Promise.all([
-        supabase.from("session_players").select("user_id,display_name,team_index").eq("session_id", sessionId),
+        supabase.from("session_players").select("user_id,display_name,team_index,avatar").eq("session_id", sessionId),
         supabase.from("answers").select("user_id,points,is_correct,created_at").eq("session_id", sessionId).order("created_at"),
       ]);
       const scores: Record<string, number> = {};
@@ -182,7 +182,7 @@ function PlayScreen() {
         else { cur[a.user_id] = 0; }
       });
       const rows: LbRow[] = (players ?? []).map((p: any) => ({
-        user_id: p.user_id, display_name: p.display_name, score: scores[p.user_id] ?? 0, streak: cur[p.user_id] ?? 0,
+        user_id: p.user_id, display_name: `${p.avatar ? p.avatar + " " : ""}${p.display_name}`, score: scores[p.user_id] ?? 0, streak: cur[p.user_id] ?? 0,
       }));
       if (!cancelled) { setLbRows(rows); setMembers((players ?? []).map((p: any) => ({ user_id: p.user_id, team_index: p.team_index, score: scores[p.user_id] ?? 0 }))); }
     };
