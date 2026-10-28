@@ -54,6 +54,8 @@ export function useTeamsContext(): TeamsContextState {
           return;
         }
 
+        // Tell Teams the tab loaded, otherwise it shows an endless spinner / "can't reach this app".
+        try { teams.app.notifyAppLoaded(); teams.app.notifySuccess(); } catch { /* older hosts */ }
         const ctx = await teams.app.getContext();
         if (cancelled) return;
 

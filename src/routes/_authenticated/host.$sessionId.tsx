@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { publicUrl } from "@/lib/public-url";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
@@ -138,7 +139,7 @@ function HostScreen() {
 
   const copyCode = () => { if (session) { navigator.clipboard.writeText(session.join_code); toast.success("Code copied"); } };
   const joinUrl = () =>
-    session ? `${(window.location.origin.includes("id-preview--") ? "https://project--b147aad7-3ae2-4d89-8d21-625495d54b86.lovable.app" : window.location.origin)}/play?code=${encodeURIComponent(session.join_code)}` : "";
+    session ? publicUrl(`/play?code=${encodeURIComponent(session.join_code)}`) : "";
   const copyLink = () => {
     if (!session) return;
     navigator.clipboard.writeText(joinUrl());

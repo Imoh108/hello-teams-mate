@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { publicUrl } from "@/lib/public-url";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -65,7 +66,7 @@ function DuelPage() {
     }
   };
 
-  const inviteUrl = `${window.location.origin}/duel/${id}`;
+  const inviteUrl = publicUrl(`/duel/${id}`);
   const copyInvite = async () => {
     await navigator.clipboard.writeText(inviteUrl);
     setCopied(true);
