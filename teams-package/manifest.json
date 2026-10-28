@@ -1,14 +1,14 @@
 {
   "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
   "manifestVersion": "1.17",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "id": "e38c640c-037f-445b-b2cb-1f6a9c8dcb78",
   "packageName": "com.quizpulse.teams",
   "developer": {
     "name": "QuizPulse",
-    "websiteUrl": "https://id-preview--b147aad7-3ae2-4d89-8d21-625495d54b86.lovable.app",
-    "privacyUrl": "https://id-preview--b147aad7-3ae2-4d89-8d21-625495d54b86.lovable.app/privacy",
-    "termsOfUseUrl": "https://id-preview--b147aad7-3ae2-4d89-8d21-625495d54b86.lovable.app/terms"
+    "websiteUrl": "https://hello-teams-mate.lovable.app",
+    "privacyUrl": "https://hello-teams-mate.lovable.app/privacy",
+    "termsOfUseUrl": "https://hello-teams-mate.lovable.app/terms"
   },
   "name": {
     "short": "QuizPulse",
@@ -27,25 +27,30 @@
     {
       "entityId": "quizpulse-home",
       "name": "QuizPulse",
-      "contentUrl": "https://id-preview--b147aad7-3ae2-4d89-8d21-625495d54b86.lovable.app/app",
-      "websiteUrl": "https://id-preview--b147aad7-3ae2-4d89-8d21-625495d54b86.lovable.app/app",
-      "scopes": ["personal"]
+      "contentUrl": "https://hello-teams-mate.lovable.app/app",
+      "websiteUrl": "https://hello-teams-mate.lovable.app/app",
+      "scopes": [
+        "personal"
+      ]
     }
   ],
   "configurableTabs": [
     {
-      "configurationUrl": "https://id-preview--b147aad7-3ae2-4d89-8d21-625495d54b86.lovable.app/teams/channel/config",
+      "configurationUrl": "https://hello-teams-mate.lovable.app/teams/channel/config",
       "canUpdateConfiguration": true,
-      "scopes": ["team", "groupChat"]
+      "scopes": [
+        "team",
+        "groupChat"
+      ]
     }
   ],
-  "permissions": ["identity", "messageTeamMembers"],
-  "validDomains": [
-    "id-preview--b147aad7-3ae2-4d89-8d21-625495d54b86.lovable.app",
-    "project--b147aad7-3ae2-4d89-8d21-625495d54b86.lovable.app",
-    "*.lovable.app"
+  "permissions": [
+    "identity",
+    "messageTeamMembers"
   ],
-  
+  "validDomains": [
+    "hello-teams-mate.lovable.app"
+  ],
   "webApplicationInfo": {
     "id": "e38c640c-037f-445b-b2cb-1f6a9c8dcb78",
     "resource": "api://e38c640c-037f-445b-b2cb-1f6a9c8dcb78"

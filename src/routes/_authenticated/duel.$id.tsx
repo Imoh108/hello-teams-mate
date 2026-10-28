@@ -65,7 +65,7 @@ function DuelPage() {
     }
   };
 
-  const inviteUrl = `${window.location.origin}/duel/${id}`;
+  const inviteUrl = publicUrl(`/duel/${id}`);
   const copyInvite = async () => {
     await navigator.clipboard.writeText(inviteUrl);
     setCopied(true);
