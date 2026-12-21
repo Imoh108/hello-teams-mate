@@ -1,6 +1,7 @@
 // Gesture handler must load before navigation modules (Expo Router requirement).
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "../global.css";
+import { SpaceGrotesk_500Medium, SpaceGrotesk_700Bold, useFonts } from "@expo-google-fonts/space-grotesk";
 import Constants from "expo-constants";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -17,7 +18,8 @@ import { platformStackOptions } from "../components/native/stackOptions";
 import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
-import { navigationThemes, useAppColorScheme } from "../lib/theme";
+import { display } from "../lib/brand";
+import { navigationThemes, useAppColorScheme, useThemeColors } from "../lib/theme";
 import { ToastHost } from "../components/ui/Toast";
 
 // Only Quick view has a document; the phone's type check has no DOM types.
@@ -57,6 +59,8 @@ export const unstable_settings = {
 export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
+  const colors = useThemeColors();
+  const [fontsLoaded] = useFonts({ SpaceGrotesk_500Medium, SpaceGrotesk_700Bold });
 
   useLayoutEffect(() => {
     // Native applies app.json's userInterfaceStyle itself; on web nothing reads it, so seed NativeWind's store.
@@ -71,7 +75,7 @@ export default function RootLayout() {
   }, [scheme]);
 
   // A few milliseconds on Android and web, while storage answers which screens have had their entrance.
-  if (!entranceReady) return null;
+  if (!entranceReady || !fontsLoaded) return null;
 
   return (
     // Native gesture components need this root, and Expo Router does not provide it.
@@ -84,14 +88,23 @@ export default function RootLayout() {
                 <LovablePreviewTextSelection />
                 <ReduceMotionSync />
                 <OSBridge />
-                <StatusBar style="auto" />
+                <StatusBar style="light" />
                 <ExpandHost>
                   <Stack
                     screenOptions={{
-                      headerShown: false,
+                      headerShown: true,
+                      headerShadowVisible: false,
+                      headerTintColor: colors.primary,
+                      headerTitleStyle: { fontFamily: display.bold, color: colors.foreground },
+                      headerLargeTitleStyle: { fontFamily: display.bold, color: colors.foreground },
+                      headerStyle: Platform.OS === "web" ? { backgroundColor: colors.background } : undefined,
+                      contentStyle: { backgroundColor: colors.background },
                       ...platformStackOptions,
                     }}
-                  />
+                  >
+                    <Stack.Screen name="index" options={{ title: "Join a game", headerLargeTitleEnabled: true }} />
+                    <Stack.Screen name="how-to-play" options={{ title: "How to play" }} />
+                  </Stack>
                 </ExpandHost>
                 <ToastHost />
               </ThemeProvider>

@@ -16,6 +16,8 @@ const searchSchema = z.object({
   code: fallback(z.string().optional(), undefined),
   preview: fallback(z.string().optional(), undefined),
   name: fallback(z.string().optional(), undefined),
+  avatar: fallback(z.string().optional(), undefined),
+  auto: fallback(z.string().optional(), undefined),
 });
 
 export const Route = createFileRoute("/play/")({
@@ -36,7 +38,7 @@ export const Route = createFileRoute("/play/")({
 function JoinPage() {
   const navigate = useNavigate();
   const joinFn = useServerFn(joinSessionByCode);
-  const { code: prefilledCode, preview, name: prefilledName } = Route.useSearch();
+  const { code: prefilledCode, preview, name: prefilledName, avatar: prefilledAvatar, auto } = Route.useSearch();
 
   const [code, setCode] = useState((prefilledCode ?? "").toUpperCase());
   const [name, setName] = useState(
@@ -44,7 +46,7 @@ function JoinPage() {
   );
   const [loading, setLoading] = useState(false);
   const [avatar, setAvatar] = useState<string>(AVATARS[0]);
-  useEffect(() => { const a = localStorage.getItem("qp.avatar"); if (a) setAvatar(a); else setAvatar(AVATARS[Math.floor(Math.random() * AVATARS.length)]); }, []);
+  useEffect(() => { const fromLink = AVATARS.find((x) => x === prefilledAvatar); if (fromLink) { setAvatar(fromLink); localStorage.setItem("qp.avatar", fromLink); return; } const a = localStorage.getItem("qp.avatar"); if (a) setAvatar(a); else setAvatar(AVATARS[Math.floor(Math.random() * AVATARS.length)]); }, []);
   const [authedUserId, setAuthedUserId] = useState<string | null>(null);
   const [checkedAuth, setCheckedAuth] = useState(false);
   const autoTriedRef = useRef(false);
@@ -104,6 +106,18 @@ function JoinPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkedAuth, authedUserId, prefilledCode]);
+
+  // The phone app sends code, name and avatar: join as a guest straight away
+  useEffect(() => {
+    if (!checkedAuth || autoTriedRef.current || authedUserId || !auto) return;
+    const c = (prefilledCode ?? "").trim();
+    const n = (prefilledName ?? "").trim();
+    if (c.length >= 4 && n) {
+      autoTriedRef.current = true;
+      void doJoin(c, n, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkedAuth, authedUserId, auto]);
 
   const onGuestSubmit = (e: React.FormEvent) => {
     e.preventDefault();

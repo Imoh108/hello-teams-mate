@@ -1,13 +1,17 @@
 {
   "expo": {
-    "name": "Teams Connector Pro",
+    "name": "QuizPulse",
     "slug": "pb147aad73ae24d898d21625495d54b86",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "scheme": "pb147aad73ae24d898d21625495d54b86",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
@@ -24,7 +28,8 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-image",
-      "expo-font"
+      "expo-font",
+      "expo-secure-store"
     ],
     "android": {
       "package": "app.teamsconnectorpro.b883ff"

@@ -19,3 +19,6 @@
 - [x] Lobby avatar picker
 - [x] Browser-first joining and Teams chat instructions
 - [ ] Verify fresh guests can join a live lobby without registration — blocked by temporarily unreachable Lovable Cloud; guest form and public guidance checked. Host clipboard sharing also awaits live host verification.
+- [x] iPhone and Android app: join screen (code, name, avatar) that opens the live game, plus how to play
+- [ ] Phone app: sign-in with existing accounts and in-app play (lobby, questions, results) — waits on the phone's generated backend connection, which appears at the start of the next turn
+- [ ] Phone app: own app icon (still the starter placeholder) and store listing before App Store / Google Play submission
