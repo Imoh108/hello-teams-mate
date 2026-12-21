@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { BookOpen, ArrowLeft, Play, Users, Swords, Zap, CalendarClock, Trophy } from "lucide-react";
+import { WorkmateJoining } from "@/components/workmate-joining";
 
 export const Route = createFileRoute("/how-to-play")({
   head: () => ({ meta: [
@@ -36,7 +37,7 @@ function HowToPlay() {
           <div>
             <h2 className="font-display text-xl font-semibold">I want to play</h2>
             <Steps items={[
-              "Open the link your host shared, scan their QR code, or choose Join with code on the home page.",
+              "Open the public link your host shared in Teams chat in your browser, scan their QR code, or choose Join with code on the home page. No Teams app installation or account is needed for guest play.",
               "Enter the join code if it is not filled in. Guests enter a display name and choose Join as guest. Signed-in players choose Join quiz, or join automatically from a shared link.",
               "Wait in the lobby. Your host starts the game when everyone is ready.",
               "Read each question and tap one answer before your timer runs out. Your first answer is final.",
@@ -50,13 +51,14 @@ function HowToPlay() {
               "Sign in and open your dashboard. Choose a Quick play template, clone a Starter pack, or select New quiz.",
               "For New quiz, enter a title, select categories, rounds, questions per round, difficulty and time per question. Choose Build quiz, then review your questions.",
               "Choose Launch on your quiz. Select Solo or a team option in the lobby.",
-              "Share the join link, QR code or join code. You can also share through Teams. Use the public app link, not a private preview link.",
+              "Choose Copy message for Teams chat in the lobby, paste it into your Teams conversation and send it. Workmates open the public link in their browser; no Teams app installation is required. You can also share the QR code or join code.",
               "Wait for players to appear, then start the game. Reveal questions and move through the results using the host controls.",
               "Finish the quiz to see the final scores. Recent sessions on your dashboard let you return to results.",
             ]} />
           </div>
         </section>
 
+        <WorkmateJoining host />
         <section className="mt-8" aria-labelledby="game-modes">
           <h2 id="game-modes" className="font-display text-2xl font-bold">Games & how to play</h2>
           <p className="mt-2 text-sm text-muted-foreground">Open a game below for its instructions.</p>

@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { z } from "zod";
 import { fallback, zodValidator } from "@tanstack/zod-adapter";
+import { WorkmateJoining } from "@/components/workmate-joining";
 
 const searchSchema = z.object({
   code: fallback(z.string().optional(), undefined),
@@ -120,7 +121,7 @@ function JoinPage() {
               ? "Joining your host's quiz…"
               : preview
               ? "Preview the player experience — no account needed."
-              : "Jump in as a guest, or sign in to save points and badges."}
+              : "Join in your browser as a guest — no account or Teams installation needed."}
           </p>
         </div>
 
@@ -197,6 +198,7 @@ function JoinPage() {
           </form>
         )}
 
+        <WorkmateJoining />
         <div className="mt-6 text-center text-xs text-muted-foreground">
           <Button asChild variant="link" size="sm"><Link to="/how-to-play">How to play</Link></Button>
           <Link to="/" className="hover:text-foreground">Back home</Link>

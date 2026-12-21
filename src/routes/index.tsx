@@ -1,14 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Sparkles, Shield, Zap, Trophy } from "lucide-react";
+import { WorkmateJoining } from "@/components/workmate-joining";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "QuizPulse — Live Team Quizzes for Microsoft Teams" },
-      { name: "description", content: "Moderated, real-time trivia for the workplace. Strict anti-cheating, live leaderboards, manager controls — ready to embed in Microsoft Teams." },
+      { title: "QuizPulse — Browser-based quizzes for workmates" },
+      { name: "description", content: "Share a quiz link in Teams chat and play in your browser. Guests join without a QuizPulse account or Teams app installation." },
       { property: "og:title", content: "QuizPulse — Live Team Quizzes" },
-      { property: "og:description", content: "Moderated real-time trivia with strict anti-cheating and live leaderboards." },
+      { property: "og:description", content: "Share in Teams chat, join in your browser and play as a guest without registration." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -34,21 +35,22 @@ function Landing() {
       <main className="container mx-auto px-6">
         <section className="mx-auto max-w-3xl py-20 text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs text-muted-foreground">
-            <span className="live-dot" /> Built for Microsoft Teams workflows
+            <span className="live-dot" /> Share in Teams · Play in your browser
           </div>
           <h1 className="mt-6 font-display text-5xl font-bold text-foreground sm:text-6xl">
             Run moderated team quizzes <span className="text-primary">in real time.</span>
           </h1>
           <p className="mt-5 text-lg text-muted-foreground">
-            QuizPulse turns any channel into a live trivia round. Managers host, colleagues compete,
-            scores update instantly — with anti-cheating built in.
+            Hosts share a link in Teams chat; workmates open it in their browser and join as guests.
+            No QuizPulse account or Teams app installation needed to play.
           </p>
           <div className="mt-8 flex items-center justify-center gap-3">
-            <Button asChild size="lg" className="font-semibold"><Link to="/auth" search={{ redirect: undefined }}>Host a quiz</Link></Button>
-            <Button asChild size="lg" variant="outline"><Link to="/play">Join with code</Link></Button>
+            <Button asChild size="lg" className="font-semibold"><Link to="/play">Join with code</Link></Button>
+            <Button asChild size="lg" variant="outline"><Link to="/auth" search={{ redirect: undefined }}>Host a quiz</Link></Button>
           </div>
         </section>
 
+        <div className="mx-auto max-w-3xl mb-12"><WorkmateJoining /></div>
         <section className="grid gap-4 pb-20 sm:grid-cols-2 lg:grid-cols-4">
           {features.map((f) => (
             <div key={f.title} className="glass-panel rounded-xl p-5">

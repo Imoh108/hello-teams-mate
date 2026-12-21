@@ -16,9 +16,17 @@ import { PodiumLeaderboard, type LbRow } from "@/components/quiz/PodiumLeaderboa
 import { ReactionLayer, MuteToggle } from "@/components/quiz/Reactions";
 import { sfx } from "@/lib/sfx";
 import { TeamBoard, TeamBadge } from "@/components/quiz/TeamBoard";
+import { WorkmateJoining } from "@/components/workmate-joining";
 
 export const Route = createFileRoute("/_authenticated/host/$sessionId")({
-  head: () => ({ meta: [{ title: "Host — QuizPulse" }] }),
+  head: () => ({ meta: [
+    { title: "Host — QuizPulse" },
+    { name: "description", content: "Host a live quiz and share a browser join link in Teams chat. Guests play without registration." },
+    { property: "og:title", content: "Host — QuizPulse" },
+    { property: "og:description", content: "Share in Teams chat and welcome workmates into your browser-based quiz." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: HostScreen,
 });
 
@@ -159,6 +167,16 @@ function HostScreen() {
     navigator.clipboard.writeText(teamsShareUrl());
     toast.success("Teams share link copied");
   };
+  const copyTeamsMessage = async () => {
+    if (!session) return;
+    const message = `${teamsMsg.trim() || `Join my QuizPulse round — code ${session.join_code}`}\n${joinUrl()}\nOpen this link in your browser, enter a display name and choose Join as guest. No QuizPulse account or Teams app installation needed.\nJoin code: ${session.join_code}`;
+    try {
+      await navigator.clipboard.writeText(message);
+      toast.success("Message copied — paste it into Teams chat");
+    } catch {
+      toast.error("Clipboard unavailable. Copy the browser join link shown in the lobby and paste it into Teams chat.");
+    }
+  };
   const previewAsPlayer = () => {
     if (!session) return;
     const url = `/play?code=${encodeURIComponent(session.join_code)}&preview=1&name=${encodeURIComponent("Host preview")}`;
@@ -203,17 +221,18 @@ function HostScreen() {
           {!current ? (
             <div className="glass-panel rounded-2xl p-12 text-center">
               <h2 className="font-display text-2xl font-bold">Lobby</h2>
-              <p className="text-muted-foreground mt-2">Share code <span className="font-mono-tab text-foreground">{session.join_code}</span> with your team, or send them a join link.</p>
+              <p className="text-muted-foreground mt-2">Share the browser join link in Teams chat. Workmates enter a display name and join as guests.</p>
+              <p className="mt-2 text-sm text-foreground break-all select-all" aria-label="Browser join link">{joinUrl()}</p>
               <div className="mt-5 inline-block rounded-2xl bg-card p-4 border-4 border-black/10">
                 <QRCodeSVG value={joinUrl()} size={200} level="M" bgColor="transparent" fgColor="currentColor" className="text-foreground" />
                 <p className="mt-2 text-xs font-display font-bold text-muted-foreground">Scan with your phone camera to join</p>
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                 <Button onClick={copyCode} variant="outline" size="sm"><Copy className="size-4 mr-1" /> Copy code</Button>
-                <Button onClick={copyLink} variant="outline" size="sm"><Link2 className="size-4 mr-1" /> Copy join link</Button>
+                <Button onClick={copyLink} size="sm"><Link2 className="size-4 mr-1" /> Copy join link</Button>
                 <Button onClick={previewAsPlayer} variant="outline" size="sm" title="Open the player view in a new tab as a guest"><Eye className="size-4 mr-1" /> Preview as player</Button>
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">Anyone with the link can join as a guest — no account needed.</p>
+              <p className="mt-2 text-xs text-muted-foreground">Guests need no account or Teams app installation. Company access restrictions still apply.</p>
 
               <div className="mt-6 max-w-md mx-auto text-left">
                 <Label htmlFor="teams-msg" className="text-xs text-muted-foreground">Teams share message</Label>
@@ -228,10 +247,12 @@ function HostScreen() {
                 />
                 <p className="mt-1 text-[11px] text-muted-foreground text-right">{teamsMsg.length}/240</p>
                 <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                  <Button onClick={copyTeamsMessage} size="sm"><Copy className="size-4 mr-1" /> Copy message for Teams chat</Button>
                   <Button onClick={shareToTeams} variant="outline" size="sm"><Share2 className="size-4 mr-1" /> Share to Teams</Button>
                   <Button onClick={copyTeamsLink} variant="outline" size="sm"><Copy className="size-4 mr-1" /> Copy Teams share link</Button>
                 </div>
               </div>
+              <WorkmateJoining host />
               <div className="mt-6">
                 <Label className="text-xs text-muted-foreground">Game mode</Label>
                 <div className="mt-2 flex flex-wrap justify-center gap-2">

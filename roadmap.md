@@ -17,3 +17,5 @@
 - [x] Self-paced solo practice mode
 - [x] Post-game per-question breakdown for hosts
 - [x] Lobby avatar picker
+- [x] Browser-first joining and Teams chat instructions
+- [ ] Verify fresh guests can join a live lobby without registration — blocked by temporarily unreachable Lovable Cloud; guest form and public guidance checked. Host clipboard sharing also awaits live host verification.
