@@ -51,7 +51,6 @@ async function loadCategories(admin: any) {
  * by slug. Falls back to `general` for anything it doesn't recognise.
  */
 async function categoriseQuestions(
-  gateway: ReturnType<typeof import("./ai-gateway.server").createLovableAiGatewayProvider>,
   questions: GeneratedQ[],
   categories: { id: string; slug: string; name: string; description: string | null }[]
 ): Promise<(string | null)[]> {
@@ -60,7 +59,7 @@ async function categoriseQuestions(
   if (questions.length === 0) return [];
 
   try {
-    const { generateText, Output } = await import("ai");
+    const { generateJson } = await import("./ai-json.server");
     const catalogue = categories
       .map((c) => `- ${c.slug}: ${c.name}${c.description ? ` — ${c.description}` : ""}`)
       .join("\n");
@@ -68,12 +67,27 @@ async function categoriseQuestions(
       .map((q, i) => `${i}. ${q.prompt}`)
       .join("\n");
 
-    const { output } = await generateText({
-      model: gateway("google/gemini-3-flash-preview"),
-      output: Output.object({ schema: CategorisationSchema }),
+    const output = await generateJson({
+      name: "category_assignments",
       system:
-        "You assign each quiz question to ONE category from the provided list. Respond with the category's slug exactly as given. If nothing fits, use 'general'.",
+        'You assign each quiz question to ONE category from the provided list. Respond with the category\'s slug exactly as given. If nothing fits, use \'general\'. Reply with one JSON object and nothing else, shaped exactly like {"assignments":[{"index":0,"category_slug":"…"}]}.',
       prompt: `Categories:\n${catalogue}\n\nQuestions:\n${numbered}\n\nReturn an assignment for every question by index.`,
+      jsonSchema: {
+        type: "object",
+        properties: {
+          assignments: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { index: { type: "integer" }, category_slug: { type: "string" } },
+              required: ["index", "category_slug"],
+            },
+          },
+        },
+        required: ["assignments"],
+      },
+      schema: CategorisationSchema,
+      wrapKey: "assignments",
     });
 
     const map = new Map<number, string>();
@@ -100,11 +114,7 @@ export const generatePlatformQuestions = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertPlatformAdmin(context);
-    const apiKey = process.env.LOVABLE_API_KEY;
-    if (!apiKey) throw new Error("AI is not configured");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { createLovableAiGatewayProvider } = await import("./ai-gateway.server");
-    const gateway = createLovableAiGatewayProvider(apiKey);
 
     const { data: job, error: jobErr } = await supabaseAdmin
       .from("ai_generation_jobs")
@@ -120,19 +130,20 @@ export const generatePlatformQuestions = createServerFn({ method: "POST" })
     if (jobErr) throw new Error(jobErr.message);
 
     try {
-      const { generateText, Output } = await import("ai");
-      const { output } = await generateText({
-        model: gateway("google/gemini-3-flash-preview"),
-        output: Output.object({ schema: QuestionSchema }),
-        system:
-          "You write high-quality multiple-choice quiz questions for a corporate training platform. Each question has exactly 4 plausible choices, one correct. Avoid trick wording. Keep prompts concise and self-contained.",
+      const { generateJson, QUESTIONS_JSON_SCHEMA, QUESTIONS_SHAPE_HINT } = await import("./ai-json.server");
+      const output = await generateJson({
+        name: "platform_questions",
+        jsonSchema: QUESTIONS_JSON_SCHEMA,
+        schema: QuestionSchema,
+        wrapKey: "questions",
+        system: `You write high-quality multiple-choice quiz questions for a corporate training platform. Each question has exactly 4 plausible choices, one correct. Avoid trick wording. Keep prompts concise and self-contained. ${QUESTIONS_SHAPE_HINT}`,
         prompt: `Topic: ${data.topic}\nDifficulty: ${data.difficulty}/5\nGenerate exactly ${data.count} questions.${
           data.context ? `\n\nReference material:\n${data.context}` : ""
         }`,
       });
       const questions = output.questions.slice(0, data.count);
       const categories = await loadCategories(supabaseAdmin);
-      const categoryIds = await categoriseQuestions(gateway, questions, categories);
+      const categoryIds = await categoriseQuestions(questions, categories);
       const items = questions.map((q, i) => ({
         job_id: job.id,
         topic: data.topic,
@@ -167,9 +178,8 @@ async function runGenerationForSource(opts: {
   difficulty: number;
   userId: string;
   supabaseAdmin: any;
-  gateway: ReturnType<typeof import("./ai-gateway.server").createLovableAiGatewayProvider>;
 }) {
-  const { src, count, difficulty, userId, supabaseAdmin, gateway } = opts;
+  const { src, count, difficulty, userId, supabaseAdmin } = opts;
   const { scrapeUrlMarkdown } = await import("./firecrawl.server");
   const topic = src.topic || src.name;
 
@@ -188,12 +198,13 @@ async function runGenerationForSource(opts: {
 
   try {
     const sourceText = await scrapeUrlMarkdown(src.url);
-    const { generateText, Output } = await import("ai");
-    const { output } = await generateText({
-      model: gateway("google/gemini-3-flash-preview"),
-      output: Output.object({ schema: QuestionSchema }),
-      system:
-        "You write high-quality multiple-choice quiz questions strictly grounded in the provided source text. Each question has exactly 4 plausible choices, one correct. Avoid trick wording.",
+    const { generateJson, QUESTIONS_JSON_SCHEMA, QUESTIONS_SHAPE_HINT } = await import("./ai-json.server");
+    const output = await generateJson({
+      name: "source_questions",
+      jsonSchema: QUESTIONS_JSON_SCHEMA,
+      schema: QuestionSchema,
+      wrapKey: "questions",
+      system: `You write high-quality multiple-choice quiz questions strictly grounded in the provided source text. Each question has exactly 4 plausible choices, one correct. Avoid trick wording. ${QUESTIONS_SHAPE_HINT}`,
       prompt: `Source: ${src.name} (${src.url})\nTopic: ${topic}\nDifficulty: ${difficulty}/5\nGenerate exactly ${count} multiple-choice questions grounded in the text below.\n\n---\n${sourceText}\n---`,
     });
     const questions = output.questions.slice(0, count);
@@ -240,7 +251,7 @@ async function runGenerationForSource(opts: {
     }
 
     const categories = await loadCategories(supabaseAdmin);
-    const categoryIds = await categoriseQuestions(gateway, uniqueQuestions, categories);
+    const categoryIds = await categoriseQuestions(uniqueQuestions, categories);
     const items = uniqueQuestions.map((q, i) => ({
       job_id: job.id,
       topic,
@@ -283,10 +294,7 @@ export const generateFromSource = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertPlatformAdmin(context);
-    const apiKey = process.env.LOVABLE_API_KEY;
-    if (!apiKey) throw new Error("AI is not configured");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { createLovableAiGatewayProvider } = await import("./ai-gateway.server");
 
     const { data: src, error: srcErr } = await supabaseAdmin
       .from("content_sources")
@@ -296,7 +304,6 @@ export const generateFromSource = createServerFn({ method: "POST" })
     if (srcErr) throw new Error(srcErr.message);
     if (!src) throw new Error("Source not found");
 
-    const gateway = createLovableAiGatewayProvider(apiKey);
     try {
       return await runGenerationForSource({
         src,
@@ -304,7 +311,6 @@ export const generateFromSource = createServerFn({ method: "POST" })
         difficulty: data.difficulty,
         userId: context.userId,
         supabaseAdmin,
-        gateway,
       });
     } catch (e: any) {
       throw new Error("Generation failed: " + (e?.message ?? e));
@@ -325,11 +331,7 @@ export const generateFromAllVerifiedSources = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertPlatformAdmin(context);
-    const apiKey = process.env.LOVABLE_API_KEY;
-    if (!apiKey) throw new Error("AI is not configured");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { createLovableAiGatewayProvider } = await import("./ai-gateway.server");
-    const gateway = createLovableAiGatewayProvider(apiKey);
 
     const { data: sources, error } = await supabaseAdmin
       .from("content_sources")
@@ -355,7 +357,6 @@ export const generateFromAllVerifiedSources = createServerFn({ method: "POST" })
           difficulty: data.difficulty,
           userId: context.userId,
           supabaseAdmin,
-          gateway,
         });
         succeeded++;
         totalGenerated += r.generated;

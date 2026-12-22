@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireTier } from "@/lib/tier-guard.server";
 import { z } from "zod";
-import { generateText, Output } from "ai";
 
 const GenerateInput = z.object({
   documentId: z.string().uuid(),
@@ -29,9 +28,6 @@ export const generateQuestionsFromDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => GenerateInput.parse(d))
   .handler(async ({ data, context }) => {
-    const apiKey = process.env.LOVABLE_API_KEY;
-    if (!apiKey) throw new Error("AI is not configured");
-
     // 1. Load document and verify the user can access it via RLS
     const { data: doc, error: docErr } = await context.supabase
       .from("training_documents")
@@ -64,27 +60,24 @@ export const generateQuestionsFromDocument = createServerFn({ method: "POST" })
     const basePos = (posRow?.position ?? -1) + 1;
 
     // 4. Call Lovable AI Gateway
-    const { createLovableAiGatewayProvider } = await import("./ai-gateway.server");
-    const gateway = createLovableAiGatewayProvider(apiKey);
+    const { generateJson, aiErrorMessage, QUESTIONS_JSON_SCHEMA, QUESTIONS_SHAPE_HINT } = await import("./ai-json.server");
 
     // Trim source text to keep prompts manageable
     const source = doc.extracted_text.slice(0, 12_000);
 
     let aiOutput: z.infer<typeof QuestionsSchema>;
     try {
-      const { output } = await generateText({
-        model: gateway("google/gemini-3-flash-preview"),
-        output: Output.object({ schema: QuestionsSchema }),
-        system:
-          "You are a corporate training quiz writer. Generate multiple-choice questions strictly grounded in the provided source text. Each question has exactly 4 plausible choices with one correct answer. Avoid trick questions. Keep prompts concise.",
-        prompt: `Source document: ${doc.file_name}\n\nGenerate exactly ${data.count} multiple-choice questions (difficulty ${data.difficulty} of 5) from the text below. Return JSON matching the schema.\n\n---\n${source}\n---`,
+      aiOutput = await generateJson({
+        name: "document_questions",
+        system: `You are a corporate training quiz writer. Generate multiple-choice questions strictly grounded in the provided source text. Each question has exactly 4 plausible choices with one correct answer. Avoid trick questions. Keep prompts concise. ${QUESTIONS_SHAPE_HINT}`,
+        prompt: `Source document: ${doc.file_name}\n\nGenerate exactly ${data.count} multiple-choice questions (difficulty ${data.difficulty} of 5) from the text below.\n\n---\n${source}\n---`,
+        jsonSchema: QUESTIONS_JSON_SCHEMA,
+        schema: QuestionsSchema,
+        wrapKey: "questions",
       });
-      aiOutput = output;
-    } catch (err: any) {
-      const msg = String(err?.message ?? err);
-      if (msg.includes("429")) throw new Error("AI rate limit reached — please try again shortly.");
-      if (msg.includes("402")) throw new Error("AI credits exhausted — add credits in Workspace settings.");
-      throw new Error("AI generation failed: " + msg);
+    } catch (err) {
+      console.error("[generateQuestionsFromDocument]", err);
+      throw new Error(aiErrorMessage(err, "AI generation failed — please try again."));
     }
 
     // 5. Insert generated questions

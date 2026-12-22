@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-import { generateText, Output } from "ai";
 
 // ---------- Quick-play templates ----------
 export const QUICK_TEMPLATES = [
@@ -69,25 +68,22 @@ export const generateQuizFromTopic = createServerFn({ method: "POST" })
     difficulty: z.enum(["easy", "medium", "hard"]),
   }).parse(d))
   .handler(async ({ data, context }) => {
-    const apiKey = process.env.LOVABLE_API_KEY;
-    if (!apiKey) throw new Error("AI is not configured");
-    const { createLovableAiGatewayProvider } = await import("./ai-gateway.server");
-    const gateway = createLovableAiGatewayProvider(apiKey);
+    const { generateJson, aiErrorMessage, QUESTIONS_JSON_SCHEMA, QUESTIONS_SHAPE_HINT } = await import("./ai-json.server");
     let out: z.infer<typeof AiSchema>;
     try {
-      const { output } = await generateText({
-        model: gateway("google/gemini-3-flash-preview"),
-        output: Output.object({ schema: AiSchema }),
-        system: "You write accurate, fun multiple-choice trivia. Exactly 4 plausible choices, one correct. No trick questions. Vary the position of the correct answer.",
+      out = await generateJson({
+        name: "quiz_questions",
+        system: `You write accurate, fun multiple-choice trivia. Exactly 4 plausible choices, one correct. No trick questions. Vary the position of the correct answer. ${QUESTIONS_SHAPE_HINT}`,
         prompt: `Write exactly ${data.count} ${data.difficulty} trivia questions about: ${data.topic}`,
+        jsonSchema: QUESTIONS_JSON_SCHEMA,
+        schema: AiSchema,
+        wrapKey: "questions",
       });
-      out = output;
-    } catch (err: any) {
-      const msg = String(err?.message ?? err);
-      if (msg.includes("429")) throw new Error("AI is busy — try again in a moment.");
-      if (msg.includes("402")) throw new Error("AI credits exhausted — add credits in Workspace settings.");
-      throw new Error("Question generation failed");
+    } catch (err) {
+      console.error("[generateQuizFromTopic]", err);
+      throw new Error(aiErrorMessage(err, "Question generation failed — please try again."));
     }
+    out = { questions: out.questions.slice(0, data.count) };
     const { supabase, userId } = context;
     await supabase.from("user_roles").upsert({ user_id: userId, role: "manager" }, { onConflict: "user_id,role" });
     const { data: quiz, error } = await supabase
